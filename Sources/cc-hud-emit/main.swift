@@ -3,7 +3,7 @@ import Darwin
 import CCHudCore
 
 // cc-hud-emit：被 Claude Code hooks / statusline 调用的上报工具。
-// 用法：emit hook | emit status
+// 用法：emit hook | emit status | emit notice
 // 硬约束：任何路径 exit 0；socket connect 100ms 超时；HUD 未运行时对 Claude Code 零影响。
 
 let home = NSHomeDirectory()
@@ -80,6 +80,16 @@ func buildEnvelope() -> Data? {
     return try? JSONSerialization.data(withJSONObject: envelope)
 }
 
+/// notice 模式的信封：标准输入必须是一个 JSON 对象，原样放进 notice 字段。
+/// 通知和哪个 claude 会话都无关，所以只有 kind / payload / notice 三个键，
+/// 不找 claude 祖先，也不带 claudePid / tty / termProgram。
+/// 标准输入不是 JSON 对象（空、乱码、数组、标量）时返回 nil，什么都不发。
+func buildNoticeEnvelope() -> Data? {
+    guard let notice = try? JSONSerialization.jsonObject(with: stdinData) as? [String: Any] else { return nil }
+    let envelope: [String: Any] = ["kind": "notice", "payload": [String: Any](), "notice": notice]
+    return try? JSONSerialization.data(withJSONObject: envelope)
+}
+
 // ---- 写 socket：非阻塞 connect，100ms 超时；失败静默 ----
 func sendToSocket(_ data: Data) {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -119,6 +129,14 @@ func sendToSocket(_ data: Data) {
             off += n
         }
     }
+}
+
+// ---- notice 模式：单独分支，不调 buildEnvelope，也不走下面 status 的透传；不往标准输出写任何东西 ----
+if mode == "notice" {
+    if let envelope = buildNoticeEnvelope() {
+        sendToSocket(envelope)
+    }
+    exit(0)
 }
 
 if let envelope = buildEnvelope() {

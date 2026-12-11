@@ -1,12 +1,36 @@
 import Foundation
 
 public struct Envelope: Decodable, Sendable {
-    public let kind: String            // "hook" | "status"
+    public let kind: String            // "hook" | "status" | "notice"
     public let claudePid: Int32?
     public let tty: String?
     public let termProgram: String?
     public let itermSessionId: String?
     public let payload: EnvelopePayload
+    public let notice: NoticePayload?  // 仅 kind == "notice" 时有（此时 payload 是空对象）
+}
+
+/// 通用通知：`cc-hud-emit notice` 的标准输入原样放进信封的 notice 字段。
+/// 动画上显示什么字、走不走紧急版，都由发送方决定，cc-hud 里不写死。
+public struct NoticePayload: Decodable, Sendable, Equatable {
+    public let id: String
+    public let title: String
+    public let from: String?
+    public let due: String?
+    public let label: String?          // 动画信头的那几个字，如「新消息」
+    public let urgent: Bool?           // 为真时播紧急版（鸡毛信）
+    public let tag: String?            // 紧急版红标签上的字，如「要回复」
+
+    public init(id: String, title: String, from: String?, due: String?,
+                label: String?, urgent: Bool?, tag: String?) {
+        self.id = id
+        self.title = title
+        self.from = from
+        self.due = due
+        self.label = label
+        self.urgent = urgent
+        self.tag = tag
+    }
 }
 
 public struct EnvelopePayload: Decodable, Sendable {

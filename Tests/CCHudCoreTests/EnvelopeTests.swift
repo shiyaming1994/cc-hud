@@ -70,4 +70,26 @@ final class EnvelopeTests: XCTestCase {
         XCTAssertEqual(env.payload.hookEventName, "Stop")
         XCTAssertNil(env.claudePid)
     }
+
+    func testDecodeNoticeEnvelope() throws {
+        let json = #"{"kind":"notice","payload":{},"notice":{"id":"n1","title":"测试标题","from":"测试人","due":"2026-12-08","label":"新消息","urgent":true,"tag":"要回复"}}"#.data(using: .utf8)!
+        let env = try JSONDecoder().decode(Envelope.self, from: json)
+        XCTAssertEqual(env.kind, "notice")
+        XCTAssertEqual(env.notice, NoticePayload(id: "n1", title: "测试标题", from: "测试人", due: "2026-12-08", label: "新消息", urgent: true, tag: "要回复"))
+    }
+
+    func testNoticeOptionalFieldsMissing() throws {
+        let json = #"{"kind":"notice","payload":{},"notice":{"id":"n2","title":"T"}}"#.data(using: .utf8)!
+        let env = try JSONDecoder().decode(Envelope.self, from: json)
+        XCTAssertNil(env.notice?.from)
+        XCTAssertNil(env.notice?.due)
+        XCTAssertNil(env.notice?.label)
+        XCTAssertNil(env.notice?.urgent)
+        XCTAssertNil(env.notice?.tag)
+    }
+
+    func testHookEnvelopeHasNoNotice() throws {
+        let json = #"{"kind":"hook","payload":{"hook_event_name":"Stop","session_id":"s"}}"#.data(using: .utf8)!
+        XCTAssertNil(try JSONDecoder().decode(Envelope.self, from: json).notice)
+    }
 }
