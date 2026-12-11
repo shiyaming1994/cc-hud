@@ -24,7 +24,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let eventStatus: () -> String
     private let previewBurnout: () -> Void
     private let previewNotice: () -> Void
-    /// 菜单里关掉「新通知动画」：立刻停掉在播的、撤掉排队的（等同 NoticeAnimator.reset）
+    /// 菜单里关掉「接收通知动画」：立刻停掉在播的、撤掉排队的（等同 NoticeAnimator.reset）
     private let stopNotice: () -> Void
     /// 按档位产出额度条内容（由 AppDelegate 提供，读 store）
     private let stripRuns: @MainActor (StripLevel) -> [StripRun]
@@ -204,7 +204,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let burnoutItem = makeItem("额度燃尽预警", #selector(toggleBurnout))
         burnoutItem.state = BurnoutAlertController.enabled ? .on : .off
         menu.addItem(burnoutItem)
-        let noticeItem = makeItem("新通知动画", #selector(toggleNotice))
+        let noticeItem = makeItem("接收通知动画", #selector(toggleNotice))
         noticeItem.state = NoticeAnimator.enabled ? .on : .off
         menu.addItem(noticeItem)
         let launch = makeItem("登录时启动", #selector(toggleLaunchAtLogin))

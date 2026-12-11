@@ -34,4 +34,13 @@ public struct NoticeTimeline: Equatable {
         }
         // 其余情况（展开完、还没退场）：停住不走
     }
+
+    /// 从这一刻再过 dtMs 毫秒（这段时间里鼠标一直在、或者一直不在信纸上），时间轴走到哪。
+    /// 不改自己；规则就是 tick 那一条，所以一步推到位和一小步一小步 tick 过去是同一个结果。
+    /// 只往前推：dtMs 给负数当 0。
+    public func advanced(by dtMs: Double, hovering: Bool) -> NoticeTimeline {
+        var next = self
+        next.tick(max(dtMs, 0), hovering: hovering)
+        return next
+    }
 }
