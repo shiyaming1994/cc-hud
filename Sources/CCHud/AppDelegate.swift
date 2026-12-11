@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let fullscreenGate = FullscreenGate()
     /// lazy：属性初始化式里引用不了 fullscreenGate，等 self 就绪后第一次用到时再建
     lazy var animator = CompletionAnimator(gate: fullscreenGate)
+    /// 通用通知（cc-hud-emit notice）的全屏动画，和完成动画共用闸门、排队播放
+    lazy var noticeAnimator = NoticeAnimator(gate: fullscreenGate)
     let questionPrompt = QuestionPromptController()
     let burnoutAlert = BurnoutAlertController()
     var server: EventServer?
@@ -127,11 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 动画出现在用户焦点屏（前台窗口所在屏），不是 HUD 挂着的屏——
         // HUD 常驻副屏 1、人在副屏 2 干活时，提示要追人不追面板
         animator.screenProvider = { FocusedScreen.current() }
+        noticeAnimator.screenProvider = { FocusedScreen.current() }
         burnoutAlert.screenProvider = { FocusedScreen.current() }
         let server = EventServer(
             socketPath: Self.isDevBuild ? installer.devSocketPath : installer.socketPath,
             onEnvelope: { [weak self] env in
             Task { @MainActor in
+                // 通用通知：只播动画，不进会话状态机（store.apply 一进去就会刷新「最近收到事件」）。
+                // 载荷不合格时兜底解码交出的信封 notice 是 nil：同样在这里拦下，什么都不播。
+                if env.kind == "notice" {
+                    if let notice = env.notice { self?.noticeAnimator.trigger(notice) }
+                    return
+                }
                 // 诊断探针：用信封里的真实身份跑一遍焦点判定，只写日志、不进会话列表
                 if env.payload.hookEventName == "CCHudFocusProbe" {
                     self?.runFocusProbe(env)
@@ -210,6 +219,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // 设计稿示例：剩 8% · 25min 见底 · 距重置 4h52m → 断档 4h27m（重度）
                 self?.burnoutAlert.present(remainingPct: 8, dropMinutes: 267, timeLeft: 292 * 60)
             },
+            previewNotice: { [weak self] in
+                self?.noticeAnimator.trigger(NoticePayload(id: "preview", title: "通知动画预览", from: "预览",
+                                                           due: nil, label: nil, urgent: nil, tag: nil))
+            },
+            stopNotice: { [weak self] in self?.noticeAnimator.reset() },
             stripRuns: { [weak self] level in
                 // 显式 self.store —— 本函数后面有个局部 `let store = self.store`，
                 // 裸写 store 会被解析成那个还没声明的局部量

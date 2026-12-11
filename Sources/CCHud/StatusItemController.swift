@@ -23,6 +23,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let previewAnimation: (String) -> Void
     private let eventStatus: () -> String
     private let previewBurnout: () -> Void
+    private let previewNotice: () -> Void
+    /// 菜单里关掉「新通知动画」：立刻停掉在播的、撤掉排队的（等同 NoticeAnimator.reset）
+    private let stopNotice: () -> Void
     /// 按档位产出额度条内容（由 AppDelegate 提供，读 store）
     private let stripRuns: @MainActor (StripLevel) -> [StripRun]
     /// 开启「记住窗口位置」后立刻补挂 AX 观察者（否则要等下一次 5s 存活检查）
@@ -41,6 +44,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
          uninstall: @escaping () -> Void, eventStatus: @escaping () -> String,
          previewAnimation: @escaping (String) -> Void,
          previewBurnout: @escaping () -> Void,
+         previewNotice: @escaping () -> Void,
+         stopNotice: @escaping () -> Void,
          stripRuns: @escaping @MainActor (StripLevel) -> [StripRun],
          refreshLayoutKeeper: @escaping () -> Void) {
         self.updateController = updateController
@@ -50,6 +55,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.eventStatus = eventStatus
         self.previewAnimation = previewAnimation
         self.previewBurnout = previewBurnout
+        self.previewNotice = previewNotice
+        self.stopNotice = stopNotice
         self.stripRuns = stripRuns
         self.refreshLayoutKeeper = refreshLayoutKeeper
         // 变宽：宽度由系统按标题量（额度条关掉时标题为空，退回图标那么宽）。
@@ -197,6 +204,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let burnoutItem = makeItem("额度燃尽预警", #selector(toggleBurnout))
         burnoutItem.state = BurnoutAlertController.enabled ? .on : .off
         menu.addItem(burnoutItem)
+        let noticeItem = makeItem("新通知动画", #selector(toggleNotice))
+        noticeItem.state = NoticeAnimator.enabled ? .on : .off
+        menu.addItem(noticeItem)
         let launch = makeItem("登录时启动", #selector(toggleLaunchAtLogin))
         launch.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(launch)
@@ -297,6 +307,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let on = !BurnoutAlertController.enabled
         BurnoutAlertController.setEnabled(on)
         if on { previewBurnout() }   // 开启即演示一次，让用户知道卡片长什么样
+        rebuildMenu()
+    }
+    @objc private func toggleNotice() {
+        let on = !NoticeAnimator.enabled
+        NoticeAnimator.setEnabled(on)
+        // 打开：预览一次；关掉：在播的立刻停、排队的撤掉，闸门让给别的全屏动画
+        if on { previewNotice() } else { stopNotice() }
         rebuildMenu()
     }
     @objc private func openAccessibilitySettings() {
