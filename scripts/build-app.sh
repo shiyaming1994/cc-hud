@@ -2,9 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --arch arm64 --arch x86_64
-BIN=".build/apple/Products/Release"
-[ -d "$BIN" ] || BIN=".build/release"
+BUILD_ARGS=(-c release --arch arm64 --arch x86_64)
+swift build "${BUILD_ARGS[@]}"
+# 产物目录问 SwiftPM 要，不写死：不同版本的工具链放的地方不一样（.build/apple、.build/out…），
+# 写死的话换了工具链以后，旧目录里上一次的产物还在，会被悄悄打进 app——没有任何报错。
+BIN=$(swift build "${BUILD_ARGS[@]}" --show-bin-path)
+for exe in CCHud cc-hud-emit; do
+  if [ ! -x "$BIN/$exe" ]; then
+    echo "error: 产物目录里没有 $exe：$BIN" >&2
+    exit 1
+  fi
+done
 APP="dist/CC HUD.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -53,14 +61,19 @@ PLIST
 
 # 签名：优先用本机 Apple Development 证书（身份稳定 → 自动化/辅助功能授权跨重打包持久）；
 # 没有则退回 ad-hoc（每次重打包授权会失效，需重新允许）。
-IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}')
+# 用证书的指纹签，不用名字：钥匙串里有同名证书（比如续期后留下的过期那张）时，按名字签会失败。
+# find-identity -v 只列有效的证书，指纹是唯一的。
+IDENTITIES=$(security find-identity -v -p codesigning 2>/dev/null || true)
+IDENTITY=$(printf '%s\n' "$IDENTITIES" | awk '/Apple Development/{print $2; exit}')
+IDENTITY_NAME=$(printf '%s\n' "$IDENTITIES" | awk -F'"' '/Apple Development/{print $2; exit}')
 if [ -z "$IDENTITY" ]; then
   IDENTITY="-"
+  IDENTITY_NAME="ad-hoc"
   echo "warn: 未找到 Apple Development 证书，使用 ad-hoc 签名（TCC 授权不跨构建持久）"
 fi
 codesign --force --sign "$IDENTITY" "$APP/Contents/Resources/cc-hud-emit"
 codesign --force --sign "$IDENTITY" "$APP"
-echo "Signed with: $IDENTITY"
+echo "Signed with: $IDENTITY_NAME"
 echo "Built: $APP"
 
 # INSTALL=1 ./scripts/build-app.sh → 安装到 /Applications 并重启
