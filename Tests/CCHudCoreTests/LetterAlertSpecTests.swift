@@ -4,14 +4,14 @@ import CCHudCore
 /// 信封动画的纯逻辑：名章取字、标题折行、屏幕缩放、缓动曲线。
 final class LetterAlertSpecTests: XCTestCase {
     func testStampChars() {
-        XCTAssertEqual(LetterAlertSpec.stampChars("王明"), ["王", "明"])
+        XCTAssertEqual(LetterAlertSpec.stampChars("张三"), ["张", "三"])
         XCTAssertEqual(LetterAlertSpec.stampChars("李小明")?.count, 3)
         XCTAssertNil(LetterAlertSpec.stampChars("研发部 · 张三"))
         XCTAssertNil(LetterAlertSpec.stampChars("some-agent"))
         XCTAssertNil(LetterAlertSpec.stampChars("欧阳文忠"))
     }
     func testTitleLines() {
-        XCTAssertEqual(LetterAlertSpec.titleLines("数据看板说明"), ["数据看板说明"])
+        XCTAssertEqual(LetterAlertSpec.titleLines("例会改到周四"), ["例会改到周四"])
         let two = LetterAlertSpec.titleLines(String(repeating: "字", count: 24))
         XCTAssertEqual(two.map(\.count), [12, 12])
         let long = LetterAlertSpec.titleLines(String(repeating: "字", count: 45))
@@ -21,6 +21,22 @@ final class LetterAlertSpecTests: XCTestCase {
         XCTAssertEqual(LetterAlertSpec.screenScale(height: 900), 1)
         XCTAssertEqual(LetterAlertSpec.screenScale(height: 1188), 1.1, accuracy: 1e-9)
         XCTAssertEqual(LetterAlertSpec.screenScale(height: 1440), 1.2)
+    }
+    /// 信纸停下来时上沿离屏幕上边多远：一般让信纸中心在屏高 35% 处，但不少于 s × 207（给紧急版的羽毛留地方）。
+    /// 信纸高：一行标题带落款 235，两行标题带落款 279。
+    func testPaperTop() {
+        // 1080 和更高的屏：35% 算出来的就够低，和它一样
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 1080, cardHeight: 235), 261, "378 − 117.5 = 260.5")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 1080, cardHeight: 279), 239, "378 − 139.5 = 238.5")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 1440, cardHeight: 235), 363, "504 − 1.2 × 117.5 = 363")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 1440, cardHeight: 279), 337, "504 − 1.2 × 139.5 = 336.6")
+        // 两行标题：35% 算出来离上边只有 176、195、199，不到 207，取下限
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 900, cardHeight: 279), 207, "315 − 139.5 = 175.5")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 956, cardHeight: 279), 207, "334.6 − 139.5 = 195.1")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 967, cardHeight: 279), 207, "338.45 − 139.5 = 198.95")
+        // 一行标题：900 高时 35% 算出来是 198，取下限；956 高时是 217，已经够低，不动
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 900, cardHeight: 235), 207, "315 − 117.5 = 197.5")
+        XCTAssertEqual(LetterAlertSpec.paperTop(screenHeight: 956, cardHeight: 235), 217, "334.6 − 117.5 = 217.1")
     }
     func testEaseEndpointsAndOvershoot() {
         for f in [LetterEase.out, LetterEase.inOut, LetterEase.easeIn, LetterEase.settle, LetterEase.dash] {

@@ -13,6 +13,7 @@ import CCHudCore
 /// - 播放循环隔一会儿醒一次，看时间轴停住没有、播完没有。拆窗口、让闸门这些收尾都归它，不靠画面：
 ///   屏幕不刷新时（屏幕睡了、锁屏）显示链接不回调、画面不重画，循环照样走到播完、让出闸门。
 /// 悬停保持：鼠标停在信纸上，演到退场起点就停住不退场；退场途中移回来，拉回去重新亮起。
+/// 悬停靠鼠标移动事件判定；鼠标不动时，播放循环每次醒来再拿鼠标此刻的位置复核（只把「悬停」改回「不悬停」）。
 ///
 /// 闸门约定：拿到闸门以后，每条收尾路径都要让出去——播完、reset()（菜单里关掉也走它）、
 /// 放行那一刻开关已关 / 没东西可播 / 拿不到屏幕。漏一条，之后的全屏动画（包括完成动画）全都播不了。
@@ -69,6 +70,8 @@ final class NoticeAnimator {
     private var hoverMonitors: [Any] = []
     /// 动画播放在哪块屏：闸门放行那一刻采样，跟随用户焦点屏（FocusedScreen.current）
     var screenProvider: () -> NSScreen? = { nil }
+    /// 鼠标此刻在屏幕上的位置（左下原点）：播放循环复核悬停时取。用例动不了真鼠标，换成自己给的坐标
+    var mouseLocationProvider: () -> NSPoint = { NSEvent.mouseLocation }
 
     init(gate: FullscreenGate, timeline: NoticeTimeline = NoticeAnimator.letterTimeline,
          collectWindow: Duration = NoticeAnimator.defaultCollectWindow) {
@@ -170,13 +173,16 @@ final class NoticeAnimator {
                 // 新一轮可能已经开播、占着同名的闸门：这里再往下走，会拆掉新一轮的窗口、让掉它的闸门。
                 guard !Task.isCancelled else { return }
                 guard let self else { link?.invalidate(); gate.release(owner); return }
+                // 悬停平时只在鼠标移动时判定。鼠标停着不动、信纸自己移走了，没人改它：每次醒来先复核一次
+                let mouseLeft = self.recheckHover()
                 let timeline = model.now
                 if timeline.finished {
                     self.finishBatch()
                     return
                 }
-                // 停住时把显示链接暂停：画面不动了，不用它每次屏幕刷新都来叫一次。悬停一变会恢复（setHovering）
-                held = timeline == last
+                // 停住时把显示链接暂停：画面不动了，不用它每次屏幕刷新都来叫一次。悬停一变会恢复（setHovering）。
+                // 刚复核出鼠标已经离开的，从这一刻起接着走，不算停住
+                held = !mouseLeft && timeline == last
                 self.displayLink?.isPaused = held
                 last = timeline
             }
@@ -242,17 +248,35 @@ final class NoticeAnimator {
         if let lMon { hoverMonitors.append(lMon) }
     }
 
-    /// 鼠标是否停在信纸上：屏幕坐标(左下原点) → SwiftUI 全局坐标(左上原点)，和信纸此刻的矩形比。
-    /// 全屏面板 origin = 屏 origin，与 BurnoutAlertController.updateHover 同法。
-    /// 信纸的矩形按此刻的 t 现算（它在抽出、放大、抖动、上浮），不靠视图上报；还在信封里时没有矩形，不算悬停。
+    /// 鼠标移动了：看它是否停在信纸上（paperContains）。
     /// 不标 private（同 HUDPanel.updateHover）：用例里动不了真鼠标，要验悬停只能直接喂屏幕坐标。
     func updateHover(at point: NSPoint) {
-        guard let panel, let model, let content else { return }
-        let rect = LetterAlertView.paperRect(content: content, t: model.now.t, in: panel.frame.size)
-        setHovering(rect?.contains(panel.frame.windowContentPoint(fromScreen: point)) ?? false)
+        guard let onPaper = paperContains(point) else { return }
+        setHovering(onPaper)
     }
 
-    /// 鼠标在不在信纸上，判定好了交到这里。不标 private：信纸还没出来时没有可以悬停的地方，用例直接给结果。
+    /// 播放循环醒来时复核悬停。悬停平时只在鼠标移动时判定；鼠标停着不动、信纸自己移走了
+    /// （比如信纸刚抽出来时盖着信封下半截，鼠标在那儿停住，接着信纸放大移开），判定就一直停在「悬停」：
+    /// 信停在退场起点不走，整块屏的点击被透明窗口吃掉，直到鼠标再动一下。这里拿鼠标此刻的位置再看一次。
+    /// 只把「悬停」改成「不悬停」，不反过来：不然一动不动的鼠标正好在屏幕中间时，信纸长到它底下，信就冻住了。
+    /// 返回这一次是不是改回了不悬停。
+    private func recheckHover() -> Bool {
+        guard let model, model.hovering, paperContains(mouseLocationProvider()) == false else { return false }
+        setHovering(false)   // 走 setHovering：点击穿透跟着恢复
+        return true
+    }
+
+    /// 屏幕上这一点此刻在不在信纸上；没在播是 nil。
+    /// 屏幕坐标(左下原点) → SwiftUI 全局坐标(左上原点)，和信纸此刻的矩形比。
+    /// 全屏面板 origin = 屏 origin，与 BurnoutAlertController.updateHover 同法。
+    /// 信纸的矩形按此刻的 t 现算（它在抽出、放大、抖动、上浮），不靠视图上报；还在信封里时没有矩形，不算在信纸上。
+    private func paperContains(_ point: NSPoint) -> Bool? {
+        guard let panel, let model, let content else { return nil }
+        let rect = LetterAlertView.paperRect(content: content, t: model.now.t, in: panel.frame.size)
+        return rect?.contains(panel.frame.windowContentPoint(fromScreen: point)) ?? false
+    }
+
+    /// 鼠标在不在信纸上，判定好了交到这里（移动事件、播放循环的复核都走它）。不标 private：用例可以不走坐标判定，直接给结果。
     func setHovering(_ hovering: Bool) {
         guard let panel, let model else { return }
         // 悬停一变，时间轴的走法就变了，画面要接着动：移开后往下走；退场途中移回来要拉回去重新亮起
@@ -284,7 +308,8 @@ final class NoticeAnimator {
     @ObservationIgnored private var origin: NoticeTimeline
     /// 起点的时刻；还没开始计时是 nil（这时停在 origin，也就是 t = 0）
     @ObservationIgnored private var since: SuspendingClock.Instant?
-    @ObservationIgnored private var hovering = false
+    /// 鼠标此刻算不算停在信纸上。外面只能读（播放循环复核悬停时看它），改要走 setHovering
+    @ObservationIgnored private(set) var hovering = false
     /// 画面此刻画的是时间轴的哪一刻（毫秒）。只有它走观察：显示链接每回调一次改它一次，画面跟着重画一帧。
     private(set) var frameT: Double = 0
 

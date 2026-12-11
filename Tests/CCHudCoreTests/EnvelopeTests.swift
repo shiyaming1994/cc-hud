@@ -81,6 +81,7 @@ final class EnvelopeTests: XCTestCase {
     func testNoticeOptionalFieldsMissing() throws {
         let json = #"{"kind":"notice","payload":{},"notice":{"id":"n2","title":"T"}}"#.data(using: .utf8)!
         let env = try JSONDecoder().decode(Envelope.self, from: json)
+        XCTAssertEqual(env.notice?.id, "n2")
         XCTAssertNil(env.notice?.from)
         XCTAssertNil(env.notice?.due)
         XCTAssertNil(env.notice?.label)

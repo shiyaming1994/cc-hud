@@ -75,6 +75,17 @@ public enum LetterAlertSpec {
         min(max(height / 1080, 1), 1.2)
     }
 
+    /// 信纸停下来时上沿离屏幕上边多远（pt）。cardHeight 是信纸展开后的高度（没乘缩放）。
+    /// 画面摆信纸、悬停判定算信纸在哪，都用这一个结果，两边才对得上。取整：信纸停下来时边线和字不发虚。
+    /// - 一般让信纸的中心落在屏高 35% 处。设计稿是 40%；真机上看，开头的信封落在下半屏、显得偏下，所以整体上移了 5%。
+    /// - 但上沿离屏幕上边不少于 s × 207（s 是 screenScale）。紧急版停留中羽毛往回甩到最高时，羽尖比信纸上沿
+    ///   高约 198.6（再乘 s），207 是它再留约 8 的余量。1080 以下的屏、标题又是两行时，按 35% 放羽尖会顶出屏幕上沿，
+    ///   这时把信纸往下放。普通版没有羽毛，也按同一个规则放：两种版本的信纸停在同一个位置。
+    public static func paperTop(screenHeight: Double, cardHeight: Double) -> Double {
+        let s = screenScale(height: screenHeight)
+        return max(screenHeight * 0.35 - s * cardHeight / 2, s * 207).rounded()
+    }
+
     /// 落款行左边的截止时间。YYYY-MM-DD 写成「截止 M月D日」，别的写法原样跟在「截止 」后面；没有就不显示。
     public static func dueLabel(_ due: String?) -> String? {
         guard let due = due?.trimmingCharacters(in: .whitespacesAndNewlines), !due.isEmpty else { return nil }

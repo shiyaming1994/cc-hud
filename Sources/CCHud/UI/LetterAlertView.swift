@@ -76,8 +76,9 @@ private enum Metrics {
     static let flapHeight: CGFloat = 92 * LetterAlertMotion.envelopeSize.width / 240
 }
 
-/// 舞台：动画铺满整块屏。原点（信纸最终的中心）在屏宽正中、屏高 35% 处；1080 以上的大屏整体放大。
-/// （设计稿是 40%。真机上看，开头的信封落在下半屏、显得偏下，所以整体上移了 5%；各部件之间的相对位置没动。）
+/// 舞台：动画铺满整块屏。原点（信纸最终的中心）在屏宽正中；上下由信纸停下来时的上沿定（LetterAlertSpec.paperTop：
+/// 一般在屏高 35% 处，矮屏上往下放，给紧急版的羽毛留地方）。1080 以上的大屏整体放大。各部件之间的相对位置不受影响。
+/// 悬停判定（LetterAlertView.paperRect）也用这个舞台，信纸画在哪、悬停就按哪算。
 private struct LetterAlertStage {
     let origin: CGPoint
     let scale: CGFloat
@@ -86,7 +87,7 @@ private struct LetterAlertStage {
         let s = LetterAlertSpec.screenScale(height: size.height)
         // 信纸停下来时左上角落在整点上，边线和字不发虚
         let left = (size.width / 2 - s * Metrics.paperWidth / 2).rounded()
-        let top = (size.height * 0.35 - s * cardHeight / 2).rounded()
+        let top = LetterAlertSpec.paperTop(screenHeight: size.height, cardHeight: cardHeight)
         origin = CGPoint(x: left + s * Metrics.paperWidth / 2, y: top + s * cardHeight / 2)
         scale = s
     }
