@@ -11,7 +11,10 @@ final class WeakPanelRef {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 额度存档跨重启保活（同窗口内用量只增不减，重启不该把高水位丢掉）
     let store = StateStore(defaults: .standard)
-    let animator = CompletionAnimator()
+    /// 全屏动画闸门：同一时间只放行一个全屏动画，其余排队。完成动画、通知动画共用这唯一一个。
+    let fullscreenGate = FullscreenGate()
+    /// lazy：属性初始化式里引用不了 fullscreenGate，等 self 就绪后第一次用到时再建
+    lazy var animator = CompletionAnimator(gate: fullscreenGate)
     let questionPrompt = QuestionPromptController()
     let burnoutAlert = BurnoutAlertController()
     var server: EventServer?
